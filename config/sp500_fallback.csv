@@ -1,0 +1,31 @@
+ticker,company_name,sector,sub_industry
+AAPL,Apple Inc.,Information Technology,Technology Hardware Storage & Peripherals
+MSFT,Microsoft Corporation,Information Technology,Systems Software
+AMZN,Amazon.com Inc.,Consumer Discretionary,Broadline Retail
+GOOGL,Alphabet Inc. Class A,Communication Services,Interactive Media & Services
+META,Meta Platforms Inc.,Communication Services,Interactive Media & Services
+NVDA,NVIDIA Corporation,Information Technology,Semiconductors
+TSLA,Tesla Inc.,Consumer Discretionary,Automobile Manufacturers
+BRK-B,Berkshire Hathaway Inc. Class B,Financials,Multi-Sector Holdings
+UNH,UnitedHealth Group Incorporated,Health Care,Managed Health Care
+JNJ,Johnson & Johnson,Health Care,Pharmaceuticals
+JPM,JPMorgan Chase & Co.,Financials,Diversified Banks
+V,Visa Inc.,Financials,Transaction & Payment Processing Services
+PG,Procter & Gamble Company,Consumer Staples,Household Products
+XOM,Exxon Mobil Corporation,Energy,Integrated Oil & Gas
+HD,Home Depot Inc.,Consumer Discretionary,Home Improvement Retail
+CVX,Chevron Corporation,Energy,Integrated Oil & Gas
+MA,Mastercard Incorporated,Financials,Transaction & Payment Processing Services
+ABBV,AbbVie Inc.,Health Care,Biotechnology
+LLY,Eli Lilly and Company,Health Care,Pharmaceuticals
+MRK,Merck & Co. Inc.,Health Care,Pharmaceuticals
+PEP,PepsiCo Inc.,Consumer Staples,Soft Drinks & Non-alcoholic Beverages
+KO,Coca-Cola Company,Consumer Staples,Soft Drinks & Non-alcoholic Beverages
+COST,Costco Wholesale Corporation,Consumer Staples,Consumer Staples Merchandise Retail
+AVGO,Broadcom Inc.,Information Technology,Semiconductors
+WMT,Walmart Inc.,Consumer Staples,Consumer Staples Merchandise Retail
+BAC,Bank of America Corporation,Financials,Diversified Banks
+TMO,Thermo Fisher Scientific Inc.,Health Care,Life Sciences Tools & Services
+CSCO,Cisco Systems Inc.,Information Technology,Communications Equipment
+CRM,Salesforce Inc.,Information Technology,Application Software
+ACN,Accenture plc,Information Technology,IT Consulting & Other Services

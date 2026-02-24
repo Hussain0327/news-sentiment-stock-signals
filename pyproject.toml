@@ -1,0 +1,75 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "news-sentiment-stock-signals"
+version = "0.1.0"
+description = "News sentiment-driven stock signal generation pipeline"
+requires-python = ">=3.11"
+dependencies = [
+    # Data & APIs
+    "alpaca-py>=0.21",
+    "finnhub-python>=2.4",
+    "requests>=2.31",
+    # Database
+    "sqlalchemy[postgresql]>=2.0",
+    "psycopg2-binary>=2.9",
+    "alembic>=1.13",
+    # Data processing
+    "pandas>=2.1",
+    "numpy>=1.26",
+    # ML - sklearn
+    "scikit-learn>=1.4",
+    # ML - PyTorch
+    "torch>=2.1",
+    # Technical analysis
+    "ta>=0.11",
+    # NLP / Sentiment
+    "vaderSentiment>=3.3",
+    # Calendar
+    "exchange-calendars>=4.5",
+    # Config
+    "pydantic>=2.5",
+    "pydantic-settings>=2.1",
+    "pyyaml>=6.0",
+    # Resilience
+    "tenacity>=8.2",
+    # Logging
+    "structlog>=23.2",
+    # Serialization
+    "joblib>=1.3",
+]
+
+[project.optional-dependencies]
+airflow = [
+    "apache-airflow[celery,postgres,redis]==2.10.4",
+]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "pytest-mock>=3.12",
+    "ruff>=0.4",
+    "mypy>=1.8",
+    "pre-commit>=3.6",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nss"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"

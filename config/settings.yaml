@@ -1,0 +1,98 @@
+ingestion:
+  alpaca:
+    batch_size: 200
+    backfill_days: 504  # ~2 years
+    max_retries: 3
+
+  alpha_vantage:
+    daily_call_budget: 20
+    topic_calls: 12
+    ticker_calls: 8
+    tickers_per_call: 10
+    topics:
+      - technology
+      - finance
+      - economy_fiscal
+      - economy_monetary
+      - economy_macro
+      - energy_transportation
+      - real_estate
+      - life_sciences
+      - manufacturing
+      - retail_wholesale
+      - earnings
+      - mergers_and_acquisitions
+
+  finnhub:
+    calls_per_minute: 50
+    backfill_days: 365
+    max_retries: 3
+
+features:
+  sentiment_windows: [5, 10, 20]
+  volatility_window: 20
+  rsi_period: 14
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  bb_period: 20
+  bb_std: 2
+  atr_period: 14
+  sma_short: 50
+  sma_long: 200
+  news_cutoff_hour: 16  # 4 PM ET
+
+ml:
+  walk_forward:
+    train_days: 504
+    val_days: 63
+    test_days: 21
+    step_days: 21
+
+  logistic_regression:
+    C_range: [0.001, 0.01, 0.1, 1.0, 10.0]
+    max_iter: 1000
+
+  gradient_boosting:
+    n_estimators_range: [100, 200, 500]
+    max_depth_range: [3, 5, 7]
+    learning_rate_range: [0.01, 0.05, 0.1]
+    subsample: 0.8
+
+  lstm:
+    hidden_size: 64
+    num_layers: 2
+    bidirectional: true
+    dropout: 0.3
+    sequence_length: 20
+
+  transformer:
+    d_model: 64
+    nhead: 4
+    num_encoder_layers: 2
+    dropout: 0.1
+    sequence_length: 20
+
+  training:
+    batch_size: 64
+    max_epochs: 100
+    patience: 10
+    learning_rate: 0.001
+    weight_decay: 0.01
+    gradient_clip: 1.0
+
+backtesting:
+  max_position_pct: 0.02
+  max_exposure_pct: 0.80
+  transaction_cost_bps: 5
+  slippage_bps: 5
+  initial_capital: 100000
+
+trading:
+  max_position_pct: 0.02
+  max_exposure_pct: 0.80
+  max_sector_pct: 0.20
+  daily_loss_kill_pct: -0.03
+  min_confidence: 0.55
+  execution_time: "09:30"
+  timezone: "US/Eastern"
