@@ -159,7 +159,7 @@ Permutation importance with confidence intervals across both model types, plus a
 ### Setup
 
 ```bash
-git clone https://github.com/your-username/news-sentiment-stock-signals.git
+git clone https://github.com/Hussain0327/news-sentiment-stock-signals.git
 cd news-sentiment-stock-signals
 
 # Configure environment
