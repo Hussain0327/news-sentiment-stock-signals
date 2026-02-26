@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import finnhub
 import structlog
@@ -110,7 +110,7 @@ def _process_finnhub_articles(
             ts = article.get("datetime", 0)
             if ts == 0:
                 continue
-            published_at = datetime.fromtimestamp(ts)
+            published_at = datetime.fromtimestamp(ts, tz=timezone.utc)
             headline = article.get("headline", "")
             url = article.get("url", "")
             if not headline or not url:

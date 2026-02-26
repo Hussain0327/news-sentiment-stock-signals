@@ -11,6 +11,7 @@ dependencies = [
     # Data & APIs
     "alpaca-py>=0.21",
     "finnhub-python>=2.4",
+    "yfinance>=0.2",
     "requests>=2.31",
     # Database
     "sqlalchemy[postgresql]>=2.0",
@@ -53,6 +54,9 @@ dev = [
     "mypy>=1.8",
     "pre-commit>=3.6",
 ]
+
+[project.scripts]
+nss = "nss.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nss"]

@@ -10,12 +10,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from nss.models.base import Base
 
 
-class StgAlpacaOhlcv(Base):
-    """Raw OHLCV data from Alpaca."""
+class StgPriceOhlcv(Base):
+    """Raw OHLCV price data (source-agnostic)."""
 
-    __tablename__ = "stg_alpaca_ohlcv"
+    __tablename__ = "stg_price_ohlcv"
     __table_args__ = (
-        Index("ix_stg_alpaca_ticker_date", "ticker", "trade_date"),
+        Index("ix_stg_price_ticker_date", "ticker", "trade_date"),
         {"schema": "staging"},
     )
 

@@ -41,7 +41,7 @@ class Sp500Constituent(Base):
 
 
 class DailyPrice(Base):
-    """Deduplicated daily OHLCV from Alpaca."""
+    """Deduplicated daily OHLCV price data."""
 
     __tablename__ = "daily_prices"
     __table_args__ = (

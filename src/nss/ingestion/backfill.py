@@ -9,7 +9,7 @@ import structlog
 
 from nss.config import get_yaml_config
 from nss.db import get_session
-from nss.ingestion.alpaca_prices import ingest_prices
+from nss.ingestion.yfinance_prices import ingest_prices
 from nss.ingestion.alpha_vantage import ingest_ticker_sentiment, ingest_topic_sentiment
 from nss.ingestion.finnhub_news import ingest_finnhub_news
 from nss.ingestion.sp500 import get_sp500_tickers, refresh_sp500
@@ -19,7 +19,7 @@ logger = structlog.get_logger(__name__)
 
 
 def backfill_prices(tickers: list[str], days: int = 504) -> None:
-    """Backfill historical prices from Alpaca."""
+    """Backfill historical prices from Yahoo Finance."""
     session = get_session()
     end = date.today()
     start = end - timedelta(days=days)
@@ -84,7 +84,7 @@ def main() -> None:
         return
 
     if args.source in ("all", "prices"):
-        days = args.days or config.get("ingestion", {}).get("alpaca", {}).get("backfill_days", 504)
+        days = args.days or config.get("ingestion", {}).get("yfinance", {}).get("backfill_days", 504)
         backfill_prices(tickers, days)
 
     if args.source in ("all", "finnhub"):

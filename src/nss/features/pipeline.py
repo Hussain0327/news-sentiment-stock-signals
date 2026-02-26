@@ -13,21 +13,14 @@ from sqlalchemy.orm import Session
 from nss.features.alignment import compute_cross_sectional_ranks, compute_target
 from nss.features.sentiment import compute_sentiment_features
 from nss.features.technical import compute_technical_features
+from nss.ml.target import FEATURE_COLUMNS
 from nss.models.core import DailyPrice, NewsSentiment
 from nss.models.features import FeatureRow
 
 logger = structlog.get_logger(__name__)
 
-# Feature columns that map to FeatureRow model
-FEATURE_COLS = [
-    "daily_return", "log_volume", "volatility_20d", "rsi_14",
-    "macd_signal", "macd_hist", "bb_pct", "atr_14",
-    "sma_50_ratio", "sma_200_ratio",
-    "sent_mean_5d", "sent_std_5d", "sent_count_5d", "sent_max_5d", "sent_min_5d",
-    "sent_mean_10d", "sent_mean_20d", "sent_momentum_5d",
-    "return_rank", "volume_rank", "sent_rank",
-    "next_day_return", "target_direction",
-]
+# Input features + target columns for storage
+FEATURE_COLS = FEATURE_COLUMNS + ["next_day_return", "target_direction"]
 
 
 def load_prices(session: Session, tickers: list[str] | None = None) -> pd.DataFrame:
@@ -131,8 +124,8 @@ def build_features(
     if end_date:
         features_df = features_df[features_df["trade_date"] <= end_date]
 
-    # 6. Upsert into feature_rows
-    total = 0
+    # 6. Upsert into feature_rows (bulk)
+    upsert_rows = []
     for _, row in features_df.iterrows():
         values = {"ticker": row["ticker"], "trade_date": row["trade_date"]}
         for col in FEATURE_COLS:
@@ -141,19 +134,21 @@ def build_features(
                 values[col] = float(val) if col != "sent_count_5d" else int(val)
             else:
                 values[col] = None
+        upsert_rows.append(values)
 
-        stmt = pg_insert(FeatureRow).values(**values)
+    update_cols = [c for c in FEATURE_COLS]
+    batch_size = 5000
+    total = len(upsert_rows)
+    for i in range(0, total, batch_size):
+        batch = upsert_rows[i : i + batch_size]
+        stmt = pg_insert(FeatureRow).values(batch)
         stmt = stmt.on_conflict_do_update(
             constraint="uq_feature_ticker_date",
-            set_={k: v for k, v in values.items() if k not in ("ticker", "trade_date")},
+            set_={col: stmt.excluded[col] for col in update_cols},
         )
         session.execute(stmt)
-        total += 1
+        session.commit()
+        logger.info("feature_build_progress", rows=min(i + batch_size, total))
 
-        if total % 5000 == 0:
-            session.commit()
-            logger.info("feature_build_progress", rows=total)
-
-    session.commit()
     logger.info("feature_build_complete", total_rows=total)
     return total

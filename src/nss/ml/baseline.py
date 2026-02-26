@@ -115,9 +115,9 @@ def train_baseline(
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
     for split in splits:
-        X_train, y_train, X_val, y_val, X_test, y_test, meta_test = split_data(
-            X, y, meta, split
-        )
+        (X_train, y_train, _meta_train,
+         X_val, y_val, _meta_val,
+         X_test, y_test, meta_test) = split_data(X, y, meta, split)
 
         if len(X_train) == 0 or len(X_val) == 0:
             continue

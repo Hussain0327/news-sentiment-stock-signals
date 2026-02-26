@@ -1,4 +1,4 @@
-"""DAG: Daily data ingestion — Alpaca prices + Finnhub/AV sentiment."""
+"""DAG: Daily data ingestion — prices (yfinance) + Finnhub/AV sentiment."""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ default_args = {
 }
 
 
-def ingest_alpaca_task(**context) -> None:
+def ingest_prices_task(**context) -> None:
     from nss.db import get_session
-    from nss.ingestion.alpaca_prices import ingest_prices
+    from nss.ingestion.yfinance_prices import ingest_prices
     from nss.ingestion.sp500 import get_sp500_tickers
     from nss.utils.logging import setup_logging
 
@@ -51,12 +51,24 @@ def ingest_finnhub_task(**context) -> None:
 
 
 def ingest_av_task(**context) -> None:
-    from nss.db import get_session
-    from nss.ingestion.alpha_vantage import ingest_ticker_sentiment, ingest_topic_sentiment
-    from nss.ingestion.sp500 import get_sp500_tickers
+    import os
+
     from nss.utils.logging import setup_logging
 
     setup_logging()
+
+    if not os.environ.get("ALPHA_VANTAGE_API_KEY"):
+        import structlog
+
+        structlog.get_logger(__name__).warning(
+            "alpha_vantage_skipped", reason="ALPHA_VANTAGE_API_KEY not set"
+        )
+        return
+
+    from nss.db import get_session
+    from nss.ingestion.alpha_vantage import ingest_ticker_sentiment, ingest_topic_sentiment
+    from nss.ingestion.sp500 import get_sp500_tickers
+
     session = get_session()
     try:
         tickers = get_sp500_tickers(session)
@@ -69,15 +81,15 @@ def ingest_av_task(**context) -> None:
 with DAG(
     dag_id="daily_ingestion",
     default_args=default_args,
-    description="Daily data ingestion from Alpaca, Finnhub, Alpha Vantage",
+    description="Daily data ingestion — prices, Finnhub news, Alpha Vantage sentiment",
     schedule="0 1 * * 1-5",  # Mon-Fri 01:00 UTC
     start_date=datetime(2024, 1, 1),
     catchup=False,
     tags=["ingestion"],
 ) as dag:
-    alpaca = PythonOperator(
-        task_id="ingest_alpaca",
-        python_callable=ingest_alpaca_task,
+    prices = PythonOperator(
+        task_id="ingest_prices",
+        python_callable=ingest_prices_task,
     )
 
     finnhub = PythonOperator(
@@ -90,5 +102,5 @@ with DAG(
         python_callable=ingest_av_task,
     )
 
-    # Alpaca first (prices needed for features), then Finnhub + AV in parallel
-    alpaca >> [finnhub, av]
+    # Prices first (needed for features), then Finnhub + AV in parallel
+    prices >> [finnhub, av]

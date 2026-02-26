@@ -4,7 +4,7 @@ from nss.models.base import Base
 from nss.models.core import DailyPrice, NewsSentiment, Sp500Constituent
 from nss.models.features import FeatureRow
 from nss.models.ml import ModelRun, Prediction
-from nss.models.staging import StgAlpacaOhlcv, StgAlphaVantageSentiment, StgFinnhubNews
+from nss.models.staging import StgPriceOhlcv, StgAlphaVantageSentiment, StgFinnhubNews
 from nss.models.trading import DailyPortfolioSnapshot, PaperOrder, Signal
 
 __all__ = [
@@ -18,7 +18,7 @@ __all__ = [
     "Prediction",
     "Signal",
     "Sp500Constituent",
-    "StgAlpacaOhlcv",
+    "StgPriceOhlcv",
     "StgAlphaVantageSentiment",
     "StgFinnhubNews",
 ]

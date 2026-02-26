@@ -3,23 +3,18 @@
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 
-import joblib
-import numpy as np
 import pandas as pd
 import structlog
-import torch
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nss.config import get_yaml_config
-from nss.ml.registry import get_active_model
-from nss.ml.sequence_model import build_model
+from nss.ml.loader import load_model, predict_batch
 from nss.ml.target import FEATURE_COLUMNS
 from nss.models.core import Sp500Constituent
 from nss.models.features import FeatureRow
-from nss.models.ml import ModelRun, Prediction
+from nss.models.ml import Prediction
 from nss.models.trading import Signal
 
 logger = structlog.get_logger(__name__)
@@ -48,13 +43,14 @@ def generate_signals(
         trade_date = date.today()
 
     # Get active model
-    active_model = get_active_model(session)
-    if active_model is None:
-        logger.error("no_active_model")
+    try:
+        model, active_model = load_model(session)
+    except (ValueError, FileNotFoundError) as e:
+        logger.error("model_load_failed", error=str(e))
         return []
 
     # Load features for prediction
-    predictions = _predict_with_model(session, active_model, trade_date)
+    predictions = _predict_with_model(session, model, active_model, trade_date)
     if not predictions:
         logger.warning("no_predictions_generated")
         return []
@@ -72,7 +68,7 @@ def generate_signals(
 
     for pred in predictions:
         confidence = abs(pred["probability"] - 0.5) * 2  # Scale to 0-1
-        if confidence < min_confidence - 0.5:
+        if abs(pred["probability"] - 0.5) < (min_confidence - 0.5):
             continue
 
         ticker = pred["ticker"]
@@ -126,11 +122,11 @@ def generate_signals(
 
 def _predict_with_model(
     session: Session,
-    model_run: ModelRun,
+    model: object,
+    model_run: object,
     trade_date: date,
 ) -> list[dict]:
     """Run predictions using the specified model."""
-    # Load today's features
     stmt = select(FeatureRow).where(FeatureRow.trade_date == trade_date)
     rows = session.execute(stmt).scalars().all()
 
@@ -140,64 +136,19 @@ def _predict_with_model(
 
     feature_records = []
     for r in rows:
-        record = {"ticker": r.ticker}
+        record = {"ticker": r.ticker, "trade_date": r.trade_date}
         for col in FEATURE_COLUMNS:
             record[col] = getattr(r, col, 0) or 0
         feature_records.append(record)
 
-    df = pd.DataFrame(feature_records)
-    X = df[FEATURE_COLUMNS].fillna(0)
-
-    model_type = model_run.model_type
-    artifact_path = model_run.artifact_path
-
-    if model_type in ("logistic_regression", "gradient_boosting"):
-        # sklearn model
-        model = joblib.load(artifact_path)
-        probs = model.predict_proba(X)[:, 1]
-    elif model_type in ("lstm", "transformer"):
-        # PyTorch model
-        config = get_yaml_config().get("ml", {})
-        net = build_model(model_type, config)
-        net.load_state_dict(torch.load(artifact_path, weights_only=True))
-
-        seq_length = config.get(model_type, {}).get("sequence_length", 20)
-        # For single-day prediction, load the last seq_length days per ticker
-        probs = np.full(len(df), 0.5)
-        for i, row_data in df.iterrows():
-            ticker = row_data["ticker"]
-            hist_stmt = (
-                select(FeatureRow)
-                .where(
-                    FeatureRow.ticker == ticker,
-                    FeatureRow.trade_date <= trade_date,
-                )
-                .order_by(FeatureRow.trade_date.desc())
-                .limit(seq_length)
-            )
-            hist_rows = session.execute(hist_stmt).scalars().all()
-            if len(hist_rows) < seq_length:
-                continue
-
-            hist_features = []
-            for hr in reversed(hist_rows):
-                feat = [getattr(hr, col, 0) or 0 for col in FEATURE_COLUMNS]
-                hist_features.append(feat)
-
-            x_tensor = torch.tensor([hist_features], dtype=torch.float32)
-            with torch.no_grad():
-                logit = net(x_tensor)
-                prob = torch.sigmoid(logit).item()
-            probs[i] = prob
-    else:
-        logger.error("unknown_model_type", model_type=model_type)
-        return []
+    feature_df = pd.DataFrame(feature_records)
+    preds_df = predict_batch(model, feature_df, model_run, session)
 
     predictions = []
-    for i, row_data in df.iterrows():
+    for _, row in preds_df.iterrows():
         predictions.append({
-            "ticker": row_data["ticker"],
-            "probability": float(probs[i]),
+            "ticker": row["ticker"],
+            "probability": float(row["predicted_probability"]),
         })
 
     return predictions

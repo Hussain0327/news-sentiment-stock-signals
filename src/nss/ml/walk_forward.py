@@ -95,15 +95,16 @@ def split_data(
     meta: pd.DataFrame,
     split: WalkForwardSplit,
 ) -> tuple[
-    pd.DataFrame, pd.Series,
-    pd.DataFrame, pd.Series,
-    pd.DataFrame, pd.Series,
-    pd.DataFrame,
+    pd.DataFrame, pd.Series, pd.DataFrame,
+    pd.DataFrame, pd.Series, pd.DataFrame,
+    pd.DataFrame, pd.Series, pd.DataFrame,
 ]:
     """Split data according to a walk-forward split.
 
     Returns:
-        (X_train, y_train, X_val, y_val, X_test, y_test, meta_test)
+        (X_train, y_train, meta_train,
+         X_val, y_val, meta_val,
+         X_test, y_test, meta_test)
     """
     dates = meta["trade_date"]
 
@@ -114,8 +115,10 @@ def split_data(
     return (
         X[train_mask].reset_index(drop=True),
         y[train_mask].reset_index(drop=True),
+        meta[train_mask].reset_index(drop=True),
         X[val_mask].reset_index(drop=True),
         y[val_mask].reset_index(drop=True),
+        meta[val_mask].reset_index(drop=True),
         X[test_mask].reset_index(drop=True),
         y[test_mask].reset_index(drop=True),
         meta[test_mask].reset_index(drop=True),

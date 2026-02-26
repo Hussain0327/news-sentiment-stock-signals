@@ -83,6 +83,49 @@ def compare_and_promote(**context) -> None:
         session.close()
 
 
+def run_backtest_task(**context) -> None:
+    from nss.db import get_session
+    from nss.evaluation.backtester import BacktestConfig, run_backtest
+    from nss.features.pipeline import load_prices
+    from nss.ml.loader import load_model, predict_batch
+    from nss.ml.target import load_feature_matrix
+    from nss.utils.logging import setup_logging
+
+    setup_logging()
+    session = get_session()
+    try:
+        try:
+            model, model_run = load_model(session)
+        except (ValueError, FileNotFoundError):
+            print("No active model to backtest — skipping.")
+            return
+
+        X, y, meta = load_feature_matrix(session)
+        if X.empty:
+            print("No feature data for backtesting — skipping.")
+            return
+
+        feature_df = X.copy()
+        feature_df["ticker"] = meta["ticker"]
+        feature_df["trade_date"] = meta["trade_date"]
+
+        predictions_df = predict_batch(model, feature_df, model_run, session)
+        predictions_df["trade_date"] = meta["trade_date"].values
+
+        prices_df = load_prices(session)
+        if prices_df.empty:
+            print("No price data for backtesting — skipping.")
+            return
+
+        config = BacktestConfig.from_yaml()
+        result = run_backtest(predictions_df, prices_df, config)
+        print(f"Backtest: sharpe={result.metrics['sharpe_ratio']}, "
+              f"return={result.metrics['total_return']}, "
+              f"max_dd={result.metrics['max_drawdown']}")
+    finally:
+        session.close()
+
+
 with DAG(
     dag_id="weekly_retrain",
     default_args=default_args,
@@ -97,6 +140,7 @@ with DAG(
     lstm_task = PythonOperator(task_id="train_lstm", python_callable=train_lstm)
     transformer_task = PythonOperator(task_id="train_transformer", python_callable=train_transformer)
     compare_task = PythonOperator(task_id="compare_and_promote", python_callable=compare_and_promote)
+    backtest_task = PythonOperator(task_id="run_backtest", python_callable=run_backtest_task)
 
-    # Train all 4 in parallel, then compare
-    [lr_task, gbt_task, lstm_task, transformer_task] >> compare_task
+    # Train all 4 in parallel, then compare, then backtest promoted model
+    [lr_task, gbt_task, lstm_task, transformer_task] >> compare_task >> backtest_task

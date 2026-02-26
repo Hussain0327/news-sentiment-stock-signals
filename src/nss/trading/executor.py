@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 import structlog
+from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderSide, TimeInForce
 from alpaca.trading.requests import MarketOrderRequest
@@ -122,9 +123,9 @@ def reconcile_orders(session: Session, orders: list[PaperOrder]) -> None:
             alpaca_order = client.get_order_by_id(order.alpaca_order_id)
             order.status = alpaca_order.status.value
 
-            if alpaca_order.filled_avg_price:
+            if alpaca_order.filled_avg_price is not None:
                 order.filled_price = float(alpaca_order.filled_avg_price)
-            if alpaca_order.filled_qty:
+            if alpaca_order.filled_qty is not None:
                 order.filled_qty = int(alpaca_order.filled_qty)
             if alpaca_order.filled_at:
                 order.filled_at = alpaca_order.filled_at
@@ -141,17 +142,27 @@ def reconcile_orders(session: Session, orders: list[PaperOrder]) -> None:
     session.commit()
 
 
-def _get_approx_price(client: TradingClient, ticker: str) -> float:
-    """Get approximate current price for position sizing."""
-    try:
-        from alpaca.data.historical import StockHistoricalDataClient
-        from alpaca.data.requests import StockLatestBarRequest
+_data_client_cache: StockHistoricalDataClient | None = None
 
+
+def _get_data_client() -> StockHistoricalDataClient:
+    """Get or create a cached Alpaca data client."""
+    global _data_client_cache
+    if _data_client_cache is None:
         settings = get_settings()
-        data_client = StockHistoricalDataClient(
+        _data_client_cache = StockHistoricalDataClient(
             api_key=settings.alpaca_api_key,
             secret_key=settings.alpaca_secret_key,
         )
+    return _data_client_cache
+
+
+def _get_approx_price(client: TradingClient, ticker: str) -> float:
+    """Get approximate current price for position sizing."""
+    try:
+        from alpaca.data.requests import StockLatestBarRequest
+
+        data_client = _get_data_client()
         bar = data_client.get_stock_latest_bar(StockLatestBarRequest(symbol_or_symbols=ticker))
         if isinstance(bar, dict):
             return float(bar[ticker].close)

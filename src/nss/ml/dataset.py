@@ -24,6 +24,9 @@ class SequenceDataset(Dataset):
         meta: pd.DataFrame,
         sequence_length: int = 20,
     ) -> None:
+        assert len(X) == len(y) == len(meta), (
+            f"Length mismatch: X={len(X)}, y={len(y)}, meta={len(meta)}"
+        )
         self.sequence_length = sequence_length
 
         # Group by ticker and create sequences

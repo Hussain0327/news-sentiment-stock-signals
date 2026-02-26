@@ -1,4 +1,4 @@
-.PHONY: up down restart logs test lint fmt migrate shell
+.PHONY: up down restart logs test lint fmt migrate shell train backtest compare features
 
 # Docker
 up:
@@ -48,6 +48,19 @@ shell:
 
 psql:
 	docker compose exec postgres psql -U nss -d nss
+
+# ML Pipeline
+train:
+	nss train --model $(MODEL)
+
+backtest:
+	nss backtest --model $(MODEL)
+
+compare:
+	nss compare
+
+features:
+	nss features
 
 # Backfill
 backfill:

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import joblib
 import numpy as np
 import structlog
 import torch
 import torch.nn as nn
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
+from sklearn.preprocessing import StandardScaler
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader
@@ -140,20 +142,25 @@ def train_sequence_model(
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
     for split in splits:
-        X_train, y_train, X_val, y_val, X_test, y_test, meta_test = split_data(
-            X, y, meta, split
-        )
+        (X_train, y_train, meta_train,
+         X_val, y_val, meta_val,
+         X_test, y_test, meta_test) = split_data(X, y, meta, split)
 
         if len(X_train) < seq_length * 2 or len(X_val) < seq_length:
             continue
 
+        # Fit scaler on training data and transform all splits
+        scaler = StandardScaler()
+        X_train_scaled = pd.DataFrame(
+            scaler.fit_transform(X_train), columns=X_train.columns, index=X_train.index
+        )
+        X_val_scaled = pd.DataFrame(
+            scaler.transform(X_val), columns=X_val.columns, index=X_val.index
+        )
+
         # Create datasets
-        train_meta = meta[meta["trade_date"] <= split.train_end]
-        val_meta = meta[
-            (meta["trade_date"] >= split.val_start) & (meta["trade_date"] <= split.val_end)
-        ]
-        train_dataset = SequenceDataset(X_train, y_train, train_meta, seq_length)
-        val_dataset = SequenceDataset(X_val, y_val, val_meta, seq_length)
+        train_dataset = SequenceDataset(X_train_scaled, y_train, meta_train, seq_length)
+        val_dataset = SequenceDataset(X_val_scaled, y_val, meta_val, seq_length)
 
         if len(train_dataset) == 0 or len(val_dataset) == 0:
             continue
@@ -165,7 +172,11 @@ def train_sequence_model(
         model = build_model(model_type, config).to(device)
         optimizer = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
         scheduler = ReduceLROnPlateau(optimizer, mode="min", patience=5, factor=0.5)
-        criterion = nn.BCEWithLogitsLoss()
+        # Compute pos_weight for class imbalance
+        n_pos = y_train.sum()
+        n_neg = len(y_train) - n_pos
+        pos_weight = torch.tensor([n_neg / max(n_pos, 1)], dtype=torch.float32).to(device)
+        criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
         # Training loop with early stopping
         best_val_loss = float("inf")
@@ -199,15 +210,21 @@ def train_sequence_model(
 
         test_metrics = {}
         if len(X_test) >= seq_length:
-            test_dataset = SequenceDataset(X_test, y_test, meta_test, seq_length)
+            X_test_scaled = pd.DataFrame(
+                scaler.transform(X_test), columns=X_test.columns, index=X_test.index
+            )
+            test_dataset = SequenceDataset(X_test_scaled, y_test, meta_test, seq_length)
             if len(test_dataset) > 0:
                 test_loader = DataLoader(test_dataset, batch_size=batch_size)
                 test_metrics = compute_metrics(model, test_loader, criterion, device)
 
-        # Save model
+        # Save model and scaler
         version = f"{model_type}_fold{split.fold}"
         artifact_path = ARTIFACTS_DIR / f"{version}.pt"
         torch.save(model.state_dict(), artifact_path)
+        scaler_path = artifact_path.with_suffix(".scaler.joblib")
+        joblib.dump(scaler, scaler_path)
+        logger.info("scaler_saved", path=str(scaler_path))
 
         # Save to registry
         hyperparams = {

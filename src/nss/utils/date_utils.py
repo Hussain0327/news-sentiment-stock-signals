@@ -37,12 +37,25 @@ def previous_trading_day(d: date) -> date:
 
 
 def next_trading_day(d: date) -> date:
-    """Get the next NYSE trading day."""
+    """Get the next NYSE trading day after date d.
+
+    Works for both trading and non-trading days.
+    """
     cal = get_nyse_calendar()
     import pandas as pd
     ts = pd.Timestamp(d)
-    nxt = cal.next_session(ts)
-    return nxt.date()
+    if cal.is_session(ts):
+        return cal.next_session(ts).date()
+    # For non-trading days, find the next valid session
+    # by scanning forward (handles weekends and holidays)
+    candidate = d + timedelta(days=1)
+    for _ in range(10):  # max 10 days forward (covers long holiday runs)
+        ts_c = pd.Timestamp(candidate)
+        if cal.is_session(ts_c):
+            return candidate
+        candidate += timedelta(days=1)
+    # Fallback: shouldn't happen in practice
+    return candidate
 
 
 def trading_days_between(start: date, end: date) -> list[date]:

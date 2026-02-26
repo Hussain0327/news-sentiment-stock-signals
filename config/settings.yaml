@@ -1,8 +1,6 @@
 ingestion:
-  alpaca:
-    batch_size: 200
+  yfinance:
     backfill_days: 504  # ~2 years
-    max_retries: 3
 
   alpha_vantage:
     daily_call_budget: 20
@@ -94,5 +92,6 @@ trading:
   max_sector_pct: 0.20
   daily_loss_kill_pct: -0.03
   min_confidence: 0.55
+  fill_wait_seconds: 30
   execution_time: "09:30"
   timezone: "US/Eastern"

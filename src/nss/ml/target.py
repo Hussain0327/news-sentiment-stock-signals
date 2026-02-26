@@ -72,7 +72,22 @@ def load_feature_matrix(
     y = df["target_direction"].astype(int).reset_index(drop=True)
     X = df[FEATURE_COLUMNS].reset_index(drop=True)
 
-    # Fill NaN features with 0 (conservative)
+    # Fill NaN features with per-column strategies
+    time_series_cols = [
+        "daily_return", "log_volume", "volatility_20d", "rsi_14",
+        "macd_signal", "macd_hist", "bb_pct", "atr_14",
+        "sma_50_ratio", "sma_200_ratio",
+    ]
+    count_cols = ["sent_count_5d"]
+    for col in time_series_cols:
+        if col in X.columns:
+            X[col] = X[col].ffill().fillna(X[col].median())
+    for col in count_cols:
+        if col in X.columns:
+            X[col] = X[col].fillna(0)
+    # Remaining columns (sentiment scores, ranks): fill with median
+    X = X.fillna(X.median())
+    # Final safety net for columns that are entirely NaN
     X = X.fillna(0)
 
     logger.info(

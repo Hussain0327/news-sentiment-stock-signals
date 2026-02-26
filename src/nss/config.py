@@ -51,13 +51,19 @@ def load_yaml_config(path: str | None = None) -> dict[str, Any]:
     if path is None:
         path = get_settings().config_path
     config_path = Path(path)
-    if not config_path.exists():
-        # Try relative to project root
-        project_root = Path(__file__).parent.parent.parent
-        config_path = project_root / path
     if config_path.exists():
         with open(config_path) as f:
             return yaml.safe_load(f)
+    # Fallback: try relative to project root
+    project_root = Path(__file__).parent.parent.parent
+    for candidate in [
+        project_root / Path(path).name,                    # e.g. settings.yaml
+        project_root / "config" / Path(path).name,         # e.g. config/settings.yaml
+        project_root / "config" / "settings.yaml",         # hardcoded fallback
+    ]:
+        if candidate.exists():
+            with open(candidate) as f:
+                return yaml.safe_load(f)
     return {}
 
 

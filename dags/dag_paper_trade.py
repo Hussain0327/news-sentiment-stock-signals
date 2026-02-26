@@ -79,8 +79,11 @@ def reconcile_orders_task(**context) -> None:
     from nss.utils.logging import setup_logging
 
     setup_logging()
-    # Wait for fills
-    time.sleep(30)
+    # Wait for fills (configurable)
+    from nss.config import get_yaml_config
+    config = get_yaml_config().get("trading", {})
+    fill_wait_seconds = config.get("fill_wait_seconds", 30)
+    time.sleep(fill_wait_seconds)
 
     session = get_session()
     try:
