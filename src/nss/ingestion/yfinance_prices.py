@@ -59,8 +59,13 @@ def ingest_prices(
 
     total_rows = len(records)
 
-    # Stage raw data
-    session.execute(StgPriceOhlcv.__table__.insert(), records)
+    # Stage raw data (idempotent — skip duplicates)
+    for rec in records:
+        stmt = pg_insert(StgPriceOhlcv).values(**rec)
+        stmt = stmt.on_conflict_do_nothing(
+            index_elements=["ticker", "trade_date"],
+        )
+        session.execute(stmt)
 
     # Upsert into daily_prices
     upsert_rows = [

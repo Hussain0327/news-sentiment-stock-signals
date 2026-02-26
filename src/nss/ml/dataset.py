@@ -46,10 +46,13 @@ class SequenceDataset(Dataset):
             targets = group["_target"].values.astype(np.float32)
             dates = group["_date"].values
 
-            # Create sliding windows
+            # Create sliding windows — target is the day AFTER the window
             for i in range(len(group) - sequence_length):
                 seq = features[i : i + sequence_length]
-                target = targets[i + sequence_length - 1]  # Target for last day in window
+                target_idx = i + sequence_length
+                if target_idx >= len(targets):
+                    break
+                target = targets[target_idx]
 
                 if np.isnan(target):
                     continue
@@ -58,7 +61,7 @@ class SequenceDataset(Dataset):
                 self.targets.append(torch.tensor(target, dtype=torch.float32))
                 self.meta_records.append({
                     "ticker": ticker,
-                    "trade_date": dates[i + sequence_length - 1],
+                    "trade_date": dates[target_idx],
                 })
 
     def __len__(self) -> int:

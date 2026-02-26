@@ -73,21 +73,48 @@ def get_active_model(session: Session, model_type: str | None = None) -> ModelRu
 
 
 def get_best_model(session: Session) -> ModelRun | None:
-    """Get the best model across all types by validation ROC-AUC."""
+    """Get the best model by aggregated test AUC across walk-forward folds.
+
+    Groups runs by model_type, computes mean test ROC-AUC across all folds
+    for each type, then returns the latest run of the best-performing type.
+    Falls back to validation AUC if test metrics are unavailable.
+    """
     stmt = select(ModelRun).order_by(ModelRun.created_at.desc())
     runs = session.execute(stmt).scalars().all()
 
     if not runs:
         return None
 
-    best_run = None
-    best_auc = -1.0
-
+    # Aggregate AUC across folds per model_type
+    type_aucs: dict[str, list[float]] = {}
     for run in runs:
-        if run.metrics and "val" in run.metrics:
-            auc = run.metrics["val"].get("roc_auc", 0)
-            if auc and auc > best_auc:
-                best_auc = auc
-                best_run = run
+        if not run.metrics:
+            continue
+        # Prefer test AUC (out-of-sample), fall back to val AUC
+        auc = None
+        if "test" in run.metrics:
+            auc = run.metrics["test"].get("roc_auc")
+        if auc is None and "val" in run.metrics:
+            auc = run.metrics["val"].get("roc_auc")
+        if auc is not None:
+            type_aucs.setdefault(run.model_type, []).append(auc)
 
-    return best_run
+    if not type_aucs:
+        return None
+
+    # Find best model type by mean AUC
+    best_type = max(type_aucs, key=lambda t: sum(type_aucs[t]) / len(type_aucs[t]))
+    mean_auc = sum(type_aucs[best_type]) / len(type_aucs[best_type])
+    logger.info(
+        "best_model_type_selected",
+        model_type=best_type,
+        mean_auc=round(mean_auc, 4),
+        n_folds=len(type_aucs[best_type]),
+    )
+
+    # Return the latest run of the best type
+    for run in runs:  # Already sorted by created_at desc
+        if run.model_type == best_type:
+            return run
+
+    return None

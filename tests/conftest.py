@@ -103,7 +103,7 @@ def patch_yaml_config():
     """Ensure tests use test config, not Docker paths."""
     test_config = {
         "ingestion": {
-            "yfinance": {"backfill_days": 504},
+            "yfinance": {"backfill_days": 840},
             "finnhub": {"calls_per_minute": 50, "backfill_days": 365, "max_retries": 3},
             "alpha_vantage": {
                 "daily_call_budget": 20,
@@ -176,6 +176,8 @@ def patch_yaml_config():
             "max_exposure_pct": 0.80,
             "max_sector_pct": 0.20,
             "daily_loss_kill_pct": -0.03,
+            "max_drawdown_kill_pct": -0.10,
+            "intraday_loss_kill_pct": -0.05,
             "min_confidence": 0.55,
             "fill_wait_seconds": 0,
             "execution_time": "09:30",

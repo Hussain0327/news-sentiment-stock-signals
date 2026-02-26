@@ -7,11 +7,24 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 
+def _on_failure(context):
+    import structlog
+    log = structlog.get_logger("airflow.failure")
+    log.critical(
+        "DAG_TASK_FAILED",
+        dag_id=context["dag"].dag_id,
+        task_id=context["task_instance"].task_id,
+        execution_date=str(context["execution_date"]),
+        exception=str(context.get("exception", "")),
+    )
+
+
 default_args = {
     "owner": "nss",
     "depends_on_past": False,
     "retries": 1,
     "retry_delay": timedelta(minutes=10),
+    "on_failure_callback": _on_failure,
 }
 
 
@@ -89,6 +102,7 @@ def run_backtest_task(**context) -> None:
     from nss.features.pipeline import load_prices
     from nss.ml.loader import load_model, predict_batch
     from nss.ml.target import load_feature_matrix
+    from nss.ml.walk_forward import generate_walk_forward_splits, split_data
     from nss.utils.logging import setup_logging
 
     setup_logging()
@@ -105,12 +119,30 @@ def run_backtest_task(**context) -> None:
             print("No feature data for backtesting — skipping.")
             return
 
-        feature_df = X.copy()
-        feature_df["ticker"] = meta["ticker"]
-        feature_df["trade_date"] = meta["trade_date"]
+        # Only backtest on OUT-OF-SAMPLE test fold data
+        splits = generate_walk_forward_splits(meta["trade_date"])
+        if not splits:
+            print("No walk-forward splits — skipping backtest.")
+            return
 
-        predictions_df = predict_batch(model, feature_df, model_run, session)
-        predictions_df["trade_date"] = meta["trade_date"].values
+        import pandas as pd
+        oos_predictions = []
+        for split in splits:
+            (_, _, _, _, _, _, X_test, y_test, meta_test) = split_data(X, y, meta, split)
+            if X_test.empty:
+                continue
+            feature_df = X_test.copy()
+            feature_df["ticker"] = meta_test["ticker"].values
+            feature_df["trade_date"] = meta_test["trade_date"].values
+            preds = predict_batch(model, feature_df, model_run, session)
+            preds["trade_date"] = meta_test["trade_date"].values
+            oos_predictions.append(preds)
+
+        if not oos_predictions:
+            print("No out-of-sample predictions — skipping backtest.")
+            return
+
+        predictions_df = pd.concat(oos_predictions, ignore_index=True)
 
         prices_df = load_prices(session)
         if prices_df.empty:
@@ -119,7 +151,7 @@ def run_backtest_task(**context) -> None:
 
         config = BacktestConfig.from_yaml()
         result = run_backtest(predictions_df, prices_df, config)
-        print(f"Backtest: sharpe={result.metrics['sharpe_ratio']}, "
+        print(f"OOS Backtest: sharpe={result.metrics['sharpe_ratio']}, "
               f"return={result.metrics['total_return']}, "
               f"max_dd={result.metrics['max_drawdown']}")
     finally:

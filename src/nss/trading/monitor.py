@@ -1,8 +1,8 @@
-"""Risk monitoring and kill switch."""
+"""Risk monitoring, kill switches, and drawdown circuit breakers."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import structlog
 from sqlalchemy import select
@@ -16,35 +16,114 @@ logger = structlog.get_logger(__name__)
 
 
 def check_kill_switch(session: Session) -> bool:
-    """Check if the daily loss kill switch should be triggered.
+    """Check all kill switch conditions. Returns True if trading should halt.
 
-    Returns True if trading should be halted.
+    Checks:
+        1. Prior-day daily loss exceeds threshold
+        2. Rolling drawdown from high-water mark exceeds threshold
+        3. Intraday equity drawdown exceeds threshold (live Alpaca check)
     """
     config = get_yaml_config().get("trading", {})
-    kill_threshold = config.get("daily_loss_kill_pct", -0.03)
+    daily_threshold = config.get("daily_loss_kill_pct", -0.03)
+    drawdown_threshold = config.get("max_drawdown_kill_pct", -0.10)
+    intraday_threshold = config.get("intraday_loss_kill_pct", -0.05)
 
-    # Get today's snapshot
-    today = date.today()
+    # Check 1: Prior-day daily loss
+    yesterday = date.today() - timedelta(days=1)
     stmt = (
         select(DailyPortfolioSnapshot)
-        .where(DailyPortfolioSnapshot.snapshot_date == today)
-        .order_by(DailyPortfolioSnapshot.created_at.desc())
+        .where(DailyPortfolioSnapshot.snapshot_date <= yesterday)
+        .order_by(DailyPortfolioSnapshot.snapshot_date.desc())
         .limit(1)
     )
     snapshot = session.execute(stmt).scalar_one_or_none()
 
-    if snapshot is None or snapshot.daily_return is None:
+    if snapshot is not None and snapshot.daily_return is not None:
+        if snapshot.daily_return <= daily_threshold:
+            logger.critical(
+                "KILL_SWITCH_DAILY_LOSS",
+                daily_return=snapshot.daily_return,
+                threshold=daily_threshold,
+                equity=snapshot.total_equity,
+            )
+            _liquidate_all_positions()
+            return True
+
+    # Check 2: Rolling drawdown from high-water mark
+    if _check_drawdown_circuit_breaker(session, drawdown_threshold):
+        return True
+
+    # Check 3: Intraday equity check (live Alpaca)
+    if _check_intraday_loss(session, intraday_threshold):
+        return True
+
+    return False
+
+
+def _check_drawdown_circuit_breaker(
+    session: Session, threshold: float
+) -> bool:
+    """Check if rolling drawdown from high-water mark exceeds threshold."""
+    stmt = (
+        select(DailyPortfolioSnapshot)
+        .order_by(DailyPortfolioSnapshot.snapshot_date.desc())
+        .limit(252)  # ~1 year lookback
+    )
+    snapshots = session.execute(stmt).scalars().all()
+
+    if len(snapshots) < 2:
         return False
 
-    if snapshot.daily_return <= kill_threshold:
+    equities = [s.total_equity for s in reversed(snapshots) if s.total_equity]
+    if not equities:
+        return False
+
+    hwm = equities[0]
+    for eq in equities:
+        hwm = max(hwm, eq)
+
+    current_equity = equities[-1]
+    drawdown = (current_equity - hwm) / hwm if hwm > 0 else 0
+
+    if drawdown <= threshold:
         logger.critical(
-            "KILL_SWITCH_TRIGGERED",
-            daily_return=snapshot.daily_return,
-            threshold=kill_threshold,
-            equity=snapshot.total_equity,
+            "KILL_SWITCH_DRAWDOWN",
+            drawdown=round(drawdown, 4),
+            threshold=threshold,
+            hwm=hwm,
+            current_equity=current_equity,
         )
         _liquidate_all_positions()
         return True
+
+    return False
+
+
+def _check_intraday_loss(session: Session, threshold: float) -> bool:
+    """Check live Alpaca account equity against prior close."""
+    try:
+        client = get_trading_client()
+        account = client.get_account()
+        current_equity = float(account.equity)
+        last_equity = float(account.last_equity)
+
+        if last_equity <= 0:
+            return False
+
+        intraday_return = (current_equity - last_equity) / last_equity
+
+        if intraday_return <= threshold:
+            logger.critical(
+                "KILL_SWITCH_INTRADAY",
+                intraday_return=round(intraday_return, 4),
+                threshold=threshold,
+                current_equity=current_equity,
+                last_equity=last_equity,
+            )
+            _liquidate_all_positions()
+            return True
+    except Exception:
+        logger.warning("intraday_check_failed_alpaca_unavailable")
 
     return False
 

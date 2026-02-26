@@ -1,6 +1,6 @@
 ingestion:
   yfinance:
-    backfill_days: 504  # ~2 years
+    backfill_days: 840  # ~3.3 years (~600 trading days, above 588 minimum for walk-forward)
 
   alpha_vantage:
     daily_call_budget: 20
@@ -91,6 +91,8 @@ trading:
   max_exposure_pct: 0.80
   max_sector_pct: 0.20
   daily_loss_kill_pct: -0.03
+  max_drawdown_kill_pct: -0.10
+  intraday_loss_kill_pct: -0.05
   min_confidence: 0.55
   fill_wait_seconds: 30
   execution_time: "09:30"

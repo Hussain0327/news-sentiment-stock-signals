@@ -40,11 +40,12 @@ def compute_target(df: pd.DataFrame) -> pd.DataFrame:
 
     # Per-ticker next-day return
     result["next_day_return"] = result.groupby("ticker")["daily_return"].shift(-1)
-    result["target_direction"] = (result["next_day_return"] > 0).astype(int)
 
-    # NaN target for the last row per ticker (no future data available)
-    mask = result.groupby("ticker").cumcount(ascending=False) == 0
-    result.loc[mask, "target_direction"] = None
-    result.loc[mask, "next_day_return"] = None
+    # Set target_direction: 1 if positive, 0 if non-positive, None where return is NaN
+    result["target_direction"] = None
+    valid_mask = result["next_day_return"].notna()
+    result.loc[valid_mask, "target_direction"] = (
+        result.loc[valid_mask, "next_day_return"] > 0
+    ).astype(int)
 
     return result

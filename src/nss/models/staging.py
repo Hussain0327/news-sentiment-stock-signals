@@ -15,7 +15,7 @@ class StgPriceOhlcv(Base):
 
     __tablename__ = "stg_price_ohlcv"
     __table_args__ = (
-        Index("ix_stg_price_ticker_date", "ticker", "trade_date"),
+        Index("ix_stg_price_ticker_date", "ticker", "trade_date", unique=True),
         {"schema": "staging"},
     )
 
@@ -39,7 +39,7 @@ class StgAlphaVantageSentiment(Base):
 
     __tablename__ = "stg_alpha_vantage_sentiment"
     __table_args__ = (
-        Index("ix_stg_av_ticker_date", "ticker", "published_at"),
+        Index("ix_stg_av_ticker_date", "ticker", "published_at", unique=True),
         {"schema": "staging"},
     )
 
@@ -63,7 +63,7 @@ class StgFinnhubNews(Base):
 
     __tablename__ = "stg_finnhub_news"
     __table_args__ = (
-        Index("ix_stg_fh_ticker_date", "ticker", "published_at"),
+        Index("ix_stg_fh_ticker_date", "ticker", "published_at", unique=True),
         {"schema": "staging"},
     )
 

@@ -70,7 +70,6 @@ def run_backtest(
     capital = config.initial_capital
     positions: dict[str, float] = {}  # ticker -> weight
     equity_history = []
-    returns_history = []
     trades = []
     dates = sorted(predictions_df["trade_date"].unique())
 
@@ -80,7 +79,6 @@ def run_backtest(
 
         if day_prices.empty:
             equity_history.append(capital)
-            returns_history.append(0.0)
             continue
 
         price_map = dict(zip(day_prices["ticker"], day_prices["daily_return"]))
@@ -93,7 +91,6 @@ def run_backtest(
                 daily_pnl += weight * ret * capital
 
         capital += daily_pnl
-        daily_ret = daily_pnl / max(capital - daily_pnl, 1)
 
         # Generate new target positions
         new_positions: dict[str, float] = {}
@@ -131,10 +128,9 @@ def run_backtest(
 
         positions = new_positions
         equity_history.append(capital)
-        returns_history.append(daily_ret)
 
-    daily_returns = pd.Series(returns_history, index=dates)
     equity_curve = pd.Series(equity_history, index=dates)
+    daily_returns = equity_curve.pct_change().fillna(0)
     trades_df = pd.DataFrame(trades) if trades else pd.DataFrame(
         columns=["trade_date", "ticker", "old_weight", "new_weight", "cost"]
     )

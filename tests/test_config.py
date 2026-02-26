@@ -44,7 +44,7 @@ class TestYamlConfig:
         """When given a Docker path that doesn't exist, falls back to local config."""
         config = load_yaml_config("/opt/airflow/config/settings.yaml")
         assert "ingestion" in config
-        assert config["ingestion"]["yfinance"]["backfill_days"] == 504
+        assert config["ingestion"]["yfinance"]["backfill_days"] == 840
 
     def test_load_yaml_missing_returns_fallback(self):
         """Non-existent path falls back to config/settings.yaml if it exists."""

@@ -61,7 +61,7 @@ def load_model(
     elif model_run.model_type in ("lstm", "transformer"):
         config = get_yaml_config().get("ml", {})
         model = build_model(model_run.model_type, config)
-        model.load_state_dict(torch.load(artifact_path, weights_only=True))
+        model.load_state_dict(torch.load(artifact_path, map_location="cpu", weights_only=True))
         model.eval()
 
         # Load scaler if available
@@ -143,19 +143,28 @@ def _predict_pytorch(
         from datetime import date
         max_date = date.today()
 
-    model.eval()
+    # Batch query: fetch recent history for all tickers at once
+    unique_tickers = feature_df["ticker"].unique().tolist()
+    hist_stmt = (
+        select(FeatureRow)
+        .where(
+            FeatureRow.ticker.in_(unique_tickers),
+            FeatureRow.trade_date <= max_date,
+        )
+        .order_by(FeatureRow.ticker, FeatureRow.trade_date.desc())
+    )
+    all_hist_rows = session.execute(hist_stmt).scalars().all()
+
+    # Group by ticker
+    hist_by_ticker: dict[str, list] = {}
+    for hr in all_hist_rows:
+        hist_by_ticker.setdefault(hr.ticker, []).append(hr)
+
+    # Set model to evaluation mode
+    model.train(False)
     for idx, (i, row_data) in enumerate(feature_df.iterrows()):
         ticker = row_data["ticker"]
-        hist_stmt = (
-            select(FeatureRow)
-            .where(
-                FeatureRow.ticker == ticker,
-                FeatureRow.trade_date <= max_date,
-            )
-            .order_by(FeatureRow.trade_date.desc())
-            .limit(seq_length)
-        )
-        hist_rows = session.execute(hist_stmt).scalars().all()
+        hist_rows = hist_by_ticker.get(ticker, [])[:seq_length]
         if len(hist_rows) < seq_length:
             continue
 

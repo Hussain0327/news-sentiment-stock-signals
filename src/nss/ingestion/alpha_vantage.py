@@ -152,20 +152,22 @@ def _process_av_articles(session: Session, articles: list[dict]) -> int:
                 ticker_score = float(ts.get("ticker_sentiment_score", overall_score))
                 relevance = float(ts.get("relevance_score", 0))
 
-                # Stage raw data
-                session.execute(
-                    StgAlphaVantageSentiment.__table__.insert().values(
-                        ticker=ticker,
-                        title=title,
-                        url=url,
-                        source=source,
-                        published_at=published_at,
-                        overall_sentiment_score=overall_score,
-                        overall_sentiment_label=overall_label,
-                        ticker_sentiment_score=ticker_score,
-                        ticker_relevance_score=relevance,
-                    )
+                # Stage raw data (idempotent — skip duplicates)
+                stg_stmt = pg_insert(StgAlphaVantageSentiment).values(
+                    ticker=ticker,
+                    title=title,
+                    url=url,
+                    source=source,
+                    published_at=published_at,
+                    overall_sentiment_score=overall_score,
+                    overall_sentiment_label=overall_label,
+                    ticker_sentiment_score=ticker_score,
+                    ticker_relevance_score=relevance,
                 )
+                stg_stmt = stg_stmt.on_conflict_do_nothing(
+                    index_elements=["ticker", "published_at"],
+                )
+                session.execute(stg_stmt)
 
                 # Upsert into news_sentiment (dedup by URL+ticker)
                 trade_date = assign_news_to_trade_date(published_at, cutoff_hour)

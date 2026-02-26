@@ -18,7 +18,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import RandomizedSearchCV
+from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
@@ -30,7 +30,7 @@ from nss.ml.walk_forward import WalkForwardSplit, generate_walk_forward_splits, 
 
 logger = structlog.get_logger(__name__)
 
-ARTIFACTS_DIR = Path("artifacts/models")
+ARTIFACTS_DIR = (Path(__file__).parent.parent.parent.parent / "artifacts" / "models").resolve()
 
 
 def build_logistic_pipeline(config: dict) -> Pipeline:
@@ -131,12 +131,16 @@ def train_baseline(
             param_grid = get_gbt_param_grid(config)
 
         # Hyperparameter search on training data
+        # Calculate total grid size for n_iter
+        grid_size = 1
+        for v in param_grid.values():
+            grid_size *= len(v) if isinstance(v, list) else 1
         search = RandomizedSearchCV(
             pipeline,
             param_grid,
-            n_iter=min(10, len(param_grid.get("clf__C", [1])) * 3),
+            n_iter=min(10, grid_size),
             scoring="roc_auc",
-            cv=3,
+            cv=TimeSeriesSplit(n_splits=3),
             random_state=42,
             n_jobs=-1,
         )

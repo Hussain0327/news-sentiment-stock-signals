@@ -8,11 +8,24 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.python import PythonOperator, ShortCircuitOperator
 
+def _on_failure(context):
+    import structlog
+    log = structlog.get_logger("airflow.failure")
+    log.critical(
+        "DAG_TASK_FAILED",
+        dag_id=context["dag"].dag_id,
+        task_id=context["task_instance"].task_id,
+        execution_date=str(context["execution_date"]),
+        exception=str(context.get("exception", "")),
+    )
+
+
 default_args = {
     "owner": "nss",
     "depends_on_past": False,
     "retries": 1,
     "retry_delay": timedelta(minutes=5),
+    "on_failure_callback": _on_failure,
 }
 
 
@@ -100,6 +113,21 @@ def reconcile_orders_task(**context) -> None:
         session.close()
 
 
+def backfill_predictions_task(**context) -> None:
+    """Backfill actual outcomes for yesterday's predictions."""
+    from nss.db import get_session
+    from nss.evaluation.prediction_backfill import backfill_prediction_outcomes
+    from nss.utils.logging import setup_logging
+
+    setup_logging()
+    session = get_session()
+    try:
+        updated = backfill_prediction_outcomes(session)
+        print(f"Backfilled {updated} prediction outcomes.")
+    finally:
+        session.close()
+
+
 def snapshot_task(**context) -> None:
     from nss.db import get_session
     from nss.trading.portfolio import take_portfolio_snapshot
@@ -142,9 +170,14 @@ with DAG(
         python_callable=reconcile_orders_task,
     )
 
+    backfill_preds = PythonOperator(
+        task_id="backfill_predictions",
+        python_callable=backfill_predictions_task,
+    )
+
     snapshot = PythonOperator(
         task_id="take_snapshot",
         python_callable=snapshot_task,
     )
 
-    kill_check >> gen_signals >> exec_orders >> reconcile >> snapshot
+    kill_check >> backfill_preds >> gen_signals >> exec_orders >> reconcile >> snapshot

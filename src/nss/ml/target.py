@@ -81,7 +81,9 @@ def load_feature_matrix(
     count_cols = ["sent_count_5d"]
     for col in time_series_cols:
         if col in X.columns:
-            X[col] = X[col].ffill().fillna(X[col].median())
+            X[col] = X.groupby(meta["ticker"])[col].transform(
+                lambda s: s.ffill().fillna(s.median())
+            )
     for col in count_cols:
         if col in X.columns:
             X[col] = X[col].fillna(0)

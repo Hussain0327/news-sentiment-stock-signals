@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import structlog
 from alpaca.data.historical import StockHistoricalDataClient
@@ -77,7 +77,7 @@ def execute_signals(
                 alpaca_order_id=str(alpaca_order.id),
                 status="submitted",
                 signal_id=signal.id,
-                submitted_at=datetime.utcnow(),
+                submitted_at=datetime.now(timezone.utc),
             )
             session.add(order)
             orders.append(order)
@@ -99,7 +99,7 @@ def execute_signals(
                 order_type="market",
                 status="failed",
                 signal_id=signal.id,
-                submitted_at=datetime.utcnow(),
+                submitted_at=datetime.now(timezone.utc),
                 error_message=str(e),
             )
             session.add(order)
@@ -158,14 +158,35 @@ def _get_data_client() -> StockHistoricalDataClient:
 
 
 def _get_approx_price(client: TradingClient, ticker: str) -> float:
-    """Get approximate current price for position sizing."""
-    try:
-        from alpaca.data.requests import StockLatestBarRequest
+    """Get approximate current price for position sizing.
 
-        data_client = _get_data_client()
-        bar = data_client.get_stock_latest_bar(StockLatestBarRequest(symbol_or_symbols=ticker))
-        if isinstance(bar, dict):
-            return float(bar[ticker].close)
-        return float(bar.close)
-    except Exception:
-        return 100.0  # Fallback
+    Raises:
+        RuntimeError: If price cannot be retrieved after retries.
+    """
+    last_err = None
+    for attempt in range(3):
+        try:
+            from alpaca.data.requests import StockLatestBarRequest
+
+            data_client = _get_data_client()
+            bar = data_client.get_stock_latest_bar(
+                StockLatestBarRequest(symbol_or_symbols=ticker)
+            )
+            if isinstance(bar, dict):
+                price = float(bar[ticker].close)
+            else:
+                price = float(bar.close)
+            if price <= 0:
+                raise ValueError(f"Invalid price {price} for {ticker}")
+            return price
+        except Exception as e:
+            last_err = e
+            logger.warning(
+                "price_fetch_retry",
+                ticker=ticker,
+                attempt=attempt + 1,
+                error=str(e),
+            )
+    raise RuntimeError(
+        f"Cannot retrieve price for {ticker} after 3 attempts: {last_err}"
+    )

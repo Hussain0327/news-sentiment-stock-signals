@@ -124,20 +124,22 @@ def _process_finnhub_articles(
             # VADER sentiment on headline
             vader_score = score_headline(headline)
 
-            # Stage raw data
-            session.execute(
-                StgFinnhubNews.__table__.insert().values(
-                    ticker=ticker,
-                    headline=headline,
-                    url=url,
-                    source=source,
-                    summary=summary,
-                    published_at=published_at,
-                    category=category,
-                    image_url=image if image else None,
-                    vader_compound=vader_score,
-                )
+            # Stage raw data (idempotent — skip duplicates)
+            stg_stmt = pg_insert(StgFinnhubNews).values(
+                ticker=ticker,
+                headline=headline,
+                url=url,
+                source=source,
+                summary=summary,
+                published_at=published_at,
+                category=category,
+                image_url=image if image else None,
+                vader_compound=vader_score,
             )
+            stg_stmt = stg_stmt.on_conflict_do_nothing(
+                index_elements=["ticker", "published_at"],
+            )
+            session.execute(stg_stmt)
 
             # Upsert into news_sentiment
             trade_date = assign_news_to_trade_date(published_at, cutoff_hour)

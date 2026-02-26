@@ -6,6 +6,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+import pandas as pd
 import structlog
 import torch
 import torch.nn as nn
@@ -25,7 +26,7 @@ from nss.ml.walk_forward import WalkForwardSplit, generate_walk_forward_splits, 
 
 logger = structlog.get_logger(__name__)
 
-ARTIFACTS_DIR = Path("artifacts/models")
+ARTIFACTS_DIR = (Path(__file__).parent.parent.parent.parent / "artifacts" / "models").resolve()
 
 
 def train_epoch(

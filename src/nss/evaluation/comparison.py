@@ -7,7 +7,6 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from nss.evaluation.backtester import BacktestConfig, run_backtest
 from nss.ml.registry import get_best_model, promote_model
 from nss.models.ml import ModelRun
 
@@ -42,7 +41,7 @@ def compare_models(session: Session) -> pd.DataFrame:
         records.append(record)
 
     df = pd.DataFrame(records)
-    if not df.empty:
+    if not df.empty and "val_roc_auc" in df.columns:
         df = df.sort_values("val_roc_auc", ascending=False, na_position="last")
 
     return df

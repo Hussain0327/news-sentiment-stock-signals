@@ -8,11 +8,24 @@ from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.sensors.external_task import ExternalTaskSensor
 
+def _on_failure(context):
+    import structlog
+    log = structlog.get_logger("airflow.failure")
+    log.critical(
+        "DAG_TASK_FAILED",
+        dag_id=context["dag"].dag_id,
+        task_id=context["task_instance"].task_id,
+        execution_date=str(context["execution_date"]),
+        exception=str(context.get("exception", "")),
+    )
+
+
 default_args = {
     "owner": "nss",
     "depends_on_past": False,
     "retries": 2,
     "retry_delay": timedelta(minutes=5),
+    "on_failure_callback": _on_failure,
 }
 
 
